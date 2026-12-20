@@ -17,6 +17,9 @@ outputs/
 *.h5
 *.onnx
 *.zip
+build/
+dist/
+*.spec
 
 # Logs & Cache
 runs/
