@@ -1,0 +1,11 @@
+{
+  "classes": [
+    "cats",
+    "dogs"
+  ],
+  "img_size": 224,
+  "arch": "mobilenet_v2",
+  "preprocess": "mobilenet_v2",
+  "quantize": "float16",
+  "model_url": "./model/model.json"
+}

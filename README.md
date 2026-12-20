@@ -98,6 +98,17 @@ python app.py
 
 浏览器打开终端提示的地址即可上传图片进行识别。
 
+### 6. 手机网页版（纯前端浏览器推理）
+
+- 在线体验：https://dogcat-ai.pages.dev （部署在 Cloudflare Pages，支持手机拍照/相册选图，图片不会上传服务器）
+- 静态部署目录：`edgeone-web/`（含 `index.html`、`edgeone.json` 与量化后的 TensorFlow.js 模型 `model/`）
+- 重新导出模型（基于 `outputs/best_model.keras`）：
+
+```bash
+pip install tensorflowjs
+python scripts/export_tfjs.py --quantize float16 --out-dir edgeone-web/model
+```
+
 ## 推送到 GitHub / Gitee
 
 ```bash

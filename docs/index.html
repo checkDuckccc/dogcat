@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f5f3ee" />
+  <title>猫狗识别</title>
+  <script src="./tf.min.js"></script>
+  <style>
+    :root {
+      --bg: #f5f3ee;
+      --bg-dot: rgba(24, 24, 27, 0.06);
+      --card: #ffffff;
+      --subtle: #f1efe9;
+      --border: #e6e2d9;
+      --border-strong: #cfc9bc;
+      --ink: #18181b;
+      --ink-2: #52525b;
+      --ink-3: #8c8c96;
+      --cat: #d97706;
+      --cat-soft: rgba(245, 158, 11, 0.18);
+      --dog: #2563eb;
+      --dog-soft: rgba(59, 130, 246, 0.16);
+      --ok: #16a34a;
+      --warn: #d97706;
+      --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.04);
+      --shadow-md: 0 12px 34px -14px rgba(24, 24, 27, 0.11), 0 2px 6px rgba(24, 24, 27, 0.04);
+      --shadow-lg: 0 24px 52px -20px rgba(24, 24, 27, 0.16);
+      --spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --radius-xl: 24px;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      min-height: 100%;
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    .bg-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .bg-dots {
+      position: absolute;
+      inset: -44px;
+      background-image: radial-gradient(var(--bg-dot) 1.15px, transparent 1.15px);
+      background-size: 24px 24px;
+      animation: dotDrift 16s linear infinite;
+    }
+
+    @keyframes dotDrift {
+      from { transform: translate(0, 0); }
+      to   { transform: translate(24px, 24px); }
+    }
+
+    .bg-blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(70px);
+      opacity: 0.45;
+      animation: blobFloat 14s ease-in-out infinite alternate;
+    }
+
+    .bg-blob.one {
+      width: 340px; height: 340px;
+      top: -110px; left: 6%;
+      background: radial-gradient(circle, rgba(245, 158, 11, 0.24), transparent 70%);
+    }
+
+    .bg-blob.two {
+      width: 360px; height: 360px;
+      bottom: -130px; right: 4%;
+      background: radial-gradient(circle, rgba(59, 130, 246, 0.20), transparent 70%);
+      animation-delay: -7s;
+    }
+
+    @keyframes blobFloat {
+      0%   { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(36px, 24px) scale(1.1); }
+    }
+
+    .page {
+      position: relative;
+      z-index: 1;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 18px 48px;
+    }
+
+    @keyframes riseIn {
+      from { opacity: 0; transform: translateY(16px) scale(0.985); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .anim-in { opacity: 0; animation: riseIn 0.7s var(--spring) forwards; }
+    .delay-1 { animation-delay: 0.06s; }
+    .delay-2 { animation-delay: 0.14s; }
+    .delay-3 { animation-delay: 0.22s; }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 28px;
+      flex-wrap: wrap;
+    }
+
+    .logo { display: flex; align-items: center; gap: 10px; }
+
+    .logo-mark {
+      width: 36px; height: 36px;
+      border-radius: 11px;
+      background: var(--ink);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .logo-title { font-size: 16px; font-weight: 650; letter-spacing: -0.02em; }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--ink-2);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .status-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--warn);
+      position: relative;
+      transition: background 0.3s ease;
+    }
+
+    .status-dot.ready { background: var(--ok); }
+
+    .status-dot::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      border: 1.5px solid currentColor;
+      color: var(--warn);
+      opacity: 0;
+      animation: pulseRing 2s ease-out infinite;
+    }
+
+    .status-dot.ready::after { color: var(--ok); }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.6); opacity: 0.7; }
+      100% { transform: scale(2.0); opacity: 0; }
+    }
+
+    .intro { margin-bottom: 24px; }
+
+    .intro h1 {
+      font-size: clamp(28px, 6.2vw, 40px);
+      font-weight: 720;
+      letter-spacing: -0.035em;
+      line-height: 1.18;
+      margin-bottom: 8px;
+    }
+
+    .hl {
+      position: relative;
+      display: inline-block;
+      transition: transform 0.4s var(--spring), color 0.35s ease;
+    }
+
+    .hl::after {
+      content: "";
+      position: absolute;
+      left: -2px; right: -2px; bottom: 4px;
+      height: 10px;
+      border-radius: 4px;
+      z-index: -1;
+      transform: scaleX(0);
+      transform-origin: left center;
+      transition: transform 0.5s var(--spring);
+    }
+
+    .hl.cat::after { background: var(--cat-soft); }
+    .hl.dog::after { background: var(--dog-soft); }
+    .hl.active { transform: translateY(-2px); }
+    .hl.cat.active { color: #b45309; }
+    .hl.dog.active { color: #1d4ed8; }
+    .hl.active::after { transform: scaleX(1); }
+
+    .intro p { font-size: 14.5px; color: var(--ink-2); line-height: 1.55; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.06fr 0.94fr;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 780px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      position: relative;
+      background: rgba(255, 255, 255, 0.95);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 18px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding: 0 2px;
+    }
+
+    .card-label { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+
+    .btn-text {
+      border: none;
+      background: var(--subtle);
+      color: var(--ink-2);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .dropzone {
+      position: relative;
+      flex: 1;
+      min-height: 280px;
+      border-radius: var(--radius-lg);
+      border: 1.5px dashed var(--border-strong);
+      background: #faf9f6;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 22px 16px;
+      text-align: center;
+      cursor: pointer;
+      overflow: hidden;
+      transition: border-color 0.25s ease, background 0.25s ease, transform 0.3s var(--spring);
+    }
+
+    .dropzone.dragover {
+      border-color: var(--dog);
+      background: #eff6ff;
+      transform: scale(1.015);
+    }
+
+    .icon-box {
+      width: 54px; height: 54px;
+      border-radius: 16px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      display: grid;
+      place-items: center;
+      margin-bottom: 14px;
+      animation: softBob 3.4s ease-in-out infinite;
+    }
+
+    @keyframes softBob {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-5px); }
+    }
+
+    .drop-title { font-size: 15px; font-weight: 600; margin-bottom: 5px; }
+    .drop-sub { font-size: 12px; color: var(--ink-3); margin-bottom: 16px; }
+
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .btn-primary, .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 550;
+      cursor: pointer;
+      border: none;
+      transition: transform 0.22s var(--spring);
+    }
+
+    .btn-primary {
+      background: var(--ink);
+      color: #fff;
+      box-shadow: 0 6px 16px -6px rgba(24, 24, 27, 0.45);
+    }
+
+    .btn-secondary {
+      background: var(--card);
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
+    }
+
+    .btn-primary:active, .btn-secondary:active { transform: scale(0.96); }
+
+    .preview {
+      position: absolute;
+      inset: 0;
+      display: none;
+      background: #f0ede7;
+    }
+
+    .preview.active { display: block; animation: fadeScale 0.35s var(--spring); }
+
+    @keyframes fadeScale {
+      from { opacity: 0; transform: scale(1.03); }
+      to   { opacity: 1; transform: scale(1); }
+    }
+
+    .preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+    .scan-layer {
+      position: absolute;
+      inset: 0;
+      display: none;
+      pointer-events: none;
+      background: rgba(255, 255, 255, 0.12);
+      z-index: 4;
+    }
+
+    .scan-layer.active { display: block; }
+
+    .scan-line {
+      position: absolute;
+      left: 0; right: 0;
+      height: 2.5px;
+      background: linear-gradient(90deg, transparent, #38bdf8, #818cf8, transparent);
+      box-shadow: 0 0 18px 3px rgba(99, 102, 241, 0.45);
+      animation: sweep 1.05s ease-in-out infinite;
+    }
+
+    @keyframes sweep {
+      0% { top: 4%; opacity: 0.25; }
+      50% { opacity: 1; }
+      100% { top: 96%; opacity: 0.25; }
+    }
+
+    .result-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
+    }
+
+    .empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      color: var(--ink-3);
+      padding: 24px 12px;
+    }
+
+    .orb-stage {
+      position: relative;
+      width: 92px; height: 92px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 14px;
+    }
+
+    .radar-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1.5px solid var(--border-strong);
+      opacity: 0;
+      animation: radarExpand 3.2s var(--spring) infinite;
+    }
+
+    .radar-ring:nth-child(2) { animation-delay: 1.6s; }
+
+    @keyframes radarExpand {
+      0%   { transform: scale(0.55); opacity: 0.65; }
+      100% { transform: scale(1.22); opacity: 0; }
+    }
+
+    .pet-badge {
+      position: relative;
+      width: 56px; height: 56px;
+      border-radius: 18px;
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      display: grid;
+      place-items: center;
+      font-size: 27px;
+      transition: transform 0.45s var(--spring), background 0.35s ease;
+    }
+
+    .pet-badge.swap { transform: scale(0.84) rotate(-8deg); }
+    .pet-badge.is-dog { background: #eff6ff; border-color: #bfdbfe; }
+
+    .verdict {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px;
+      border-radius: var(--radius-lg);
+      background: var(--subtle);
+      border: 1px solid var(--border);
+    }
+
+    .verdict.pop { animation: stampPop 0.5s var(--spring); }
+
+    @keyframes stampPop {
+      0%   { transform: scale(0.92); opacity: 0.4; }
+      55%  { transform: scale(1.028); opacity: 1; }
+      100% { transform: scale(1); }
+    }
+
+    .verdict-main { display: flex; align-items: center; gap: 12px; }
+
+    .verdict-icon {
+      width: 48px; height: 48px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      font-size: 25px;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+
+    .verdict-name { font-size: 22px; font-weight: 720; letter-spacing: -0.025em; }
+    .verdict-note { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+    .verdict-pct { font-size: 27px; font-weight: 740; font-variant-numeric: tabular-nums; }
+
+    .burst-dot {
+      position: fixed;
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 99;
+      animation: burstOut 0.72s var(--spring) forwards;
+    }
+
+    @keyframes burstOut {
+      from { transform: translate(0, 0) scale(1); opacity: 1; }
+      to   { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; }
+    }
+
+    .bars { display: flex; flex-direction: column; gap: 12px; }
+    .bar-row { display: flex; flex-direction: column; gap: 6px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 550; font-variant-numeric: tabular-nums; }
+    .bar-track { height: 11px; border-radius: 999px; background: var(--subtle); overflow: hidden; }
+    .bar-fill { height: 100%; width: 0%; border-radius: 999px; transition: width 0.72s var(--spring); }
+    .bar-fill.cat { background: linear-gradient(90deg, #f59e0b, #d97706); }
+    .bar-fill.dog { background: linear-gradient(90deg, #3b82f6, #2563eb); }
+
+    .meta-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: auto;
+    }
+
+    .meta-item {
+      padding: 9px 10px;
+      border-radius: var(--radius-md);
+      background: #faf9f6;
+      border: 1px solid var(--border);
+    }
+
+    .meta-k { font-size: 11px; color: var(--ink-3); margin-bottom: 2px; }
+    .meta-v { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    .history { margin-top: 20px; display: none; }
+    .history.active { display: block; animation: riseIn 0.45s var(--spring); }
+    .history-label { font-size: 12px; font-weight: 600; color: var(--ink-3); margin-bottom: 10px; }
+    .history-list { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .chip {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 5px 11px 5px 5px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .chip img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
+    .chip-text { font-size: 12.5px; font-weight: 550; }
+    .chip-pct { font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+    .error-box {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 13px;
+      border-radius: 12px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #b91c1c;
+      font-size: 12.5px;
+    }
+    .error-box.active { display: block; }
+
+    .footer { margin-top: 30px; text-align: center; font-size: 12px; color: var(--ink-3); }
+    input[type="file"] { display: none; }
+  </style>
+</head>
+<body>
+  <div class="bg-layer">
+    <div class="bg-dots"></div>
+    <div class="bg-blob one"></div>
+    <div class="bg-blob two"></div>
+  </div>
+
+  <div class="page">
+    <header class="header anim-in">
+      <div class="logo">
+        <div class="logo-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <circle cx="7.5" cy="8.5" r="2.1"/>
+            <circle cx="12" cy="6.2" r="2.1"/>
+            <circle cx="16.5" cy="8.5" r="2.1"/>
+            <circle cx="19" cy="13" r="1.9"/>
+            <path d="M12 11.3c-3.1 0-5.7 2.4-5.7 5.2 0 1.7 1.3 2.9 3 2.9 1.1 0 1.8-.4 2.7-.4s1.6.4 2.7.4c1.7 0 3-1.2 3-2.9 0-2.8-2.6-5.2-5.7-5.2z"/>
+          </svg>
+        </div>
+        <div class="logo-title">猫狗识别</div>
+      </div>
+      <div class="status">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">正在加载模型…</span>
+      </div>
+    </header>
+
+    <section class="intro anim-in delay-1">
+      <h1>是<span class="hl cat active" id="hlCat">猫</span>，还是<span class="hl dog" id="hlDog">狗</span>？</h1>
+      <p>手机浏览器打开就能用，照片只在你设备本地计算，不会上传到任何服务器。</p>
+    </section>
+
+    <main class="grid anim-in delay-2">
+      <section class="card">
+        <div class="card-head">
+          <div class="card-label">照片</div>
+          <button class="btn-text" id="clearBtn" style="display:none;">换一张</button>
+        </div>
+
+        <div class="dropzone" id="dropzone">
+          <input type="file" id="albumInput" accept="image/*" />
+          <input type="file" id="cameraInput" accept="image/*" capture="environment" />
+
+          <div class="icon-box">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="4"/>
+              <circle cx="8.5" cy="8.5" r="1.5"/>
+              <path d="M21 15l-5-5L5 21"/>
+            </svg>
+          </div>
+          <div class="drop-title">拍照或从相册选一张</div>
+          <div class="drop-sub">电脑端也支持拖拽或 Ctrl + V 粘贴</div>
+          <div class="btn-row">
+            <button type="button" class="btn-primary" id="cameraBtn">拍照识别</button>
+            <button type="button" class="btn-secondary" id="albumBtn">选照片</button>
+          </div>
+
+          <div class="preview" id="preview">
+            <img id="previewImg" alt="preview" />
+          </div>
+
+          <div class="scan-layer" id="scanLayer">
+            <div class="scan-line"></div>
+          </div>
+        </div>
+
+        <div class="error-box" id="errorBox"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div class="card-label">识别结果</div>
+          <span style="font-size:12px;color:var(--ink-3);" id="timeBadge">等待照片</span>
+        </div>
+
+        <div class="result-wrap" id="resultEmpty">
+          <div class="empty">
+            <div class="orb-stage">
+              <div class="radar-ring"></div>
+              <div class="radar-ring"></div>
+              <div class="pet-badge" id="idlePet">🐱</div>
+            </div>
+            <div style="font-size:13.5px;color:var(--ink-2);font-weight:500;margin-bottom:4px;">等一张猫或狗的照片</div>
+            <div style="font-size:12px;">识别全程在浏览器本地完成</div>
+          </div>
+        </div>
+
+        <div class="result-wrap" id="resultReady" style="display:none;">
+          <div class="verdict" id="verdictCard">
+            <div class="verdict-main">
+              <div class="verdict-icon" id="verdictIcon">🐱</div>
+              <div>
+                <div class="verdict-name" id="verdictName">猫</div>
+                <div class="verdict-note" id="verdictNote">很确定</div>
+              </div>
+            </div>
+            <div class="verdict-pct" id="verdictPct">0.0%</div>
+          </div>
+
+          <div class="bars" id="bars"></div>
+
+          <div class="meta-row">
+            <div class="meta-item">
+              <div class="meta-k">耗时</div>
+              <div class="meta-v" id="statMs">—</div>
+            </div>
+            <div class="meta-item">
+              <div class="meta-k">模型</div>
+              <div class="meta-v" id="statArch">MobileNetV2</div>
+            </div>
+            <div class="meta-item">
+              <div class="meta-k">尺寸</div>
+              <div class="meta-v" id="statSize">224×224</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <section class="history" id="historySection">
+      <div class="history-label">最近测过</div>
+      <div class="history-list" id="historyList"></div>
+    </section>
+
+    <footer class="footer anim-in delay-3">
+      浏览器本地推理 · TensorFlow.js
+    </footer>
+  </div>
+
+  <canvas id="workCanvas" style="display:none;"></canvas>
+
+  <script>
+    const hlCat = document.getElementById("hlCat");
+    const hlDog = document.getElementById("hlDog");
+    const idlePet = document.getElementById("idlePet");
+    let showCat = true;
+    setInterval(() => {
+      showCat = !showCat;
+      hlCat.classList.toggle("active", showCat);
+      hlDog.classList.toggle("active", !showCat);
+      idlePet.classList.add("swap");
+      setTimeout(() => {
+        idlePet.textContent = showCat ? "🐱" : "🐶";
+        idlePet.classList.toggle("is-dog", !showCat);
+        idlePet.classList.remove("swap");
+      }, 200);
+    }, 2400);
+
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+    const dropzone = document.getElementById("dropzone");
+    const albumInput = document.getElementById("albumInput");
+    const cameraInput = document.getElementById("cameraInput");
+    const cameraBtn = document.getElementById("cameraBtn");
+    const albumBtn = document.getElementById("albumBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const preview = document.getElementById("preview");
+    const previewImg = document.getElementById("previewImg");
+    const scanLayer = document.getElementById("scanLayer");
+    const errorBox = document.getElementById("errorBox");
+    const resultEmpty = document.getElementById("resultEmpty");
+    const resultReady = document.getElementById("resultReady");
+    const verdictCard = document.getElementById("verdictCard");
+    const verdictIcon = document.getElementById("verdictIcon");
+    const verdictName = document.getElementById("verdictName");
+    const verdictNote = document.getElementById("verdictNote");
+    const verdictPct = document.getElementById("verdictPct");
+    const bars = document.getElementById("bars");
+    const timeBadge = document.getElementById("timeBadge");
+    const statMs = document.getElementById("statMs");
+    const statArch = document.getElementById("statArch");
+    const statSize = document.getElementById("statSize");
+    const historySection = document.getElementById("historySection");
+    const historyList = document.getElementById("historyList");
+    const workCanvas = document.getElementById("workCanvas");
+
+    let model = null;
+    let modelMeta = { classes: ["cats", "dogs"], img_size: 224, arch: "mobilenet_v2", preprocess: "mobilenet_v2" };
+    const history = [];
+
+    function mapLabel(raw) {
+      const s = String(raw).toLowerCase();
+      if (s.includes("cat")) return { zh: "猫", emoji: "🐱", cls: "cat" };
+      if (s.includes("dog")) return { zh: "狗", emoji: "🐶", cls: "dog" };
+      return { zh: raw, emoji: "🐾", cls: "dog" };
+    }
+
+    function showError(msg) {
+      errorBox.textContent = msg;
+      errorBox.classList.add("active");
+    }
+
+    async function initModel() {
+      try {
+        const metaRes = await fetch("./tfjs_model/labels.json");
+        if (metaRes.ok) modelMeta = Object.assign(modelMeta, await metaRes.json());
+        statArch.textContent = modelMeta.arch || "mobilenet_v2";
+        statSize.textContent = `${modelMeta.img_size}×${modelMeta.img_size}`;
+
+        model = await tf.loadGraphModel("./tfjs_model/model.json");
+        // Warmup once
+        tf.tidy(() => {
+          const dummy = tf.zeros([1, modelMeta.img_size, modelMeta.img_size, 3]);
+          model.execute(dummy);
+        });
+        statusDot.classList.add("ready");
+        statusText.textContent = `就绪 · ${modelMeta.arch}`;
+      } catch (err) {
+        statusText.textContent = "模型未加载";
+        showError("模型加载失败，请确认已运行 export_mobile_web.bat 并将 docs/tfjs_model 推到仓库。");
+      }
+    }
+
+    function animateNumber(el, targetPct) {
+      const start = performance.now();
+      function frame(now) {
+        const t = Math.min(1, (now - start) / 560);
+        el.textContent = (targetPct * (1 - Math.pow(1 - t, 3))).toFixed(1) + "%";
+        if (t < 1) requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    }
+
+    function spawnBurst(anchorEl, isCat) {
+      const rect = anchorEl.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const colors = isCat
+        ? ["#f59e0b", "#fbbf24", "#fb923c", "#fde68a"]
+        : ["#3b82f6", "#60a5fa", "#38bdf8", "#bfdbfe"];
+      for (let i = 0; i < 12; i++) {
+        const dot = document.createElement("span");
+        dot.className = "burst-dot";
+        const a = (Math.PI * 2 * i) / 12 + (Math.random() - 0.5) * 0.3;
+        const d = 34 + Math.random() * 40;
+        dot.style.left = `${cx}px`;
+        dot.style.top = `${cy}px`;
+        dot.style.background = colors[i % colors.length];
+        dot.style.setProperty("--dx", `${Math.cos(a) * d}px`);
+        dot.style.setProperty("--dy", `${Math.sin(a) * d}px`);
+        document.body.appendChild(dot);
+        setTimeout(() => dot.remove(), 750);
+      }
+    }
+
+    function renderResult(scores, elapsedMs, dataUrl, withBurst = false) {
+      const entries = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+      const [topLabel, topScore] = entries[0];
+      const info = mapLabel(topLabel);
+
+      if (dataUrl) {
+        previewImg.src = dataUrl;
+        preview.classList.add("active");
+        clearBtn.style.display = "inline-block";
+      }
+
+      verdictIcon.textContent = info.emoji;
+      verdictName.textContent = info.zh;
+      verdictNote.textContent =
+        topScore >= 0.9 ? "很确定" :
+        topScore >= 0.7 ? "比较确定" : "不太确定，换张清晰点的试试";
+
+      verdictCard.classList.remove("pop");
+      void verdictCard.offsetWidth;
+      verdictCard.classList.add("pop");
+      animateNumber(verdictPct, topScore * 100);
+
+      statMs.textContent = `${elapsedMs} ms`;
+      timeBadge.textContent = `${elapsedMs} ms`;
+
+      bars.innerHTML = entries.map(([label, prob]) => {
+        const item = mapLabel(label);
+        const pct = (prob * 100).toFixed(1);
+        return `
+          <div class="bar-row">
+            <div class="bar-head"><span>${item.emoji} ${item.zh}</span><span>${pct}%</span></div>
+            <div class="bar-track"><div class="bar-fill ${item.cls}" data-w="${pct}"></div></div>
+          </div>
+        `;
+      }).join("");
+
+      resultEmpty.style.display = "none";
+      resultReady.style.display = "flex";
+
+      requestAnimationFrame(() => {
+        bars.querySelectorAll(".bar-fill").forEach(el => el.style.width = el.dataset.w + "%");
+        if (withBurst && topScore >= 0.75) spawnBurst(verdictIcon, info.cls === "cat");
+      });
+    }
+
+    function renderHistory() {
+      if (!history.length) return;
+      historySection.classList.add("active");
+      historyList.innerHTML = "";
+      history.forEach(item => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "chip";
+        btn.innerHTML = `<img src="${item.url}" alt="" /><span class="chip-text">${item.emoji} ${item.zh}</span><span class="chip-pct">${(item.score * 100).toFixed(0)}%</span>`;
+        btn.addEventListener("click", () => renderResult(item.scores, item.ms, item.url, false));
+        historyList.appendChild(btn);
+      });
+    }
+
+    async function handleFile(file) {
+      if (!file || !file.type.startsWith("image/")) {
+        showError("请选择图片文件。");
+        return;
+      }
+      if (!model) {
+        showError("模型还在加载中，请稍等几秒再试。");
+        return;
+      }
+      errorBox.classList.remove("active");
+
+      const dataUrl = await new Promise(resolve => {
+        const r = new FileReader();
+        r.onload = () => resolve(r.result);
+        r.readAsDataURL(file);
+      });
+
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = dataUrl;
+      });
+
+      previewImg.src = dataUrl;
+      preview.classList.add("active");
+      clearBtn.style.display = "inline-block";
+      scanLayer.classList.add("active");
+      timeBadge.textContent = "识别中…";
+
+      await new Promise(r => requestAnimationFrame(() => setTimeout(r, 40)));
+
+      try {
+        const size = modelMeta.img_size || 224;
+        workCanvas.width = size;
+        workCanvas.height = size;
+        const ctx = workCanvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, size, size);
+
+        const t0 = performance.now();
+        const probs = tf.tidy(() => {
+          let tensor = tf.browser.fromPixels(workCanvas).toFloat();
+          if (modelMeta.preprocess === "mobilenet_v2") {
+            tensor = tensor.div(127.5).sub(1.0);
+          } else if (modelMeta.preprocess === "resnet50") {
+            const mean = tf.tensor1d([103.939, 116.779, 123.68]);
+            tensor = tensor.reverse(2).sub(mean);
+          }
+          const batched = tensor.expandDims(0);
+          const out = model.execute(batched);
+          const outTensor = Array.isArray(out) ? out[0] : out;
+          return Array.from(outTensor.dataSync());
+        });
+        const elapsedMs = Math.max(1, Math.round(performance.now() - t0));
+
+        const scores = {};
+        modelMeta.classes.forEach((cls, i) => { scores[cls] = probs[i] ?? 0; });
+
+        renderResult(scores, elapsedMs, dataUrl, true);
+        const [topLabel, topScore] = Object.entries(scores).sort((a, b) => b[1] - a[1])[0];
+        const info = mapLabel(topLabel);
+        history.unshift({ url: dataUrl, scores, ms: elapsedMs, emoji: info.emoji, zh: info.zh, score: topScore });
+        if (history.length > 8) history.pop();
+        renderHistory();
+      } catch (err) {
+        showError("识别出错：" + (err.message || err));
+        timeBadge.textContent = "出错了";
+      } finally {
+        scanLayer.classList.remove("active");
+      }
+    }
+
+    cameraBtn.addEventListener("click", (e) => { e.stopPropagation(); cameraInput.click(); });
+    albumBtn.addEventListener("click", (e) => { e.stopPropagation(); albumInput.click(); });
+    dropzone.addEventListener("click", () => { if (!preview.classList.contains("active")) albumInput.click(); });
+    albumInput.addEventListener("change", (e) => { if (e.target.files?.[0]) handleFile(e.target.files[0]); });
+    cameraInput.addEventListener("change", (e) => { if (e.target.files?.[0]) handleFile(e.target.files[0]); });
+
+    clearBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      albumInput.value = "";
+      cameraInput.value = "";
+      preview.classList.remove("active");
+      clearBtn.style.display = "none";
+      resultReady.style.display = "none";
+      resultEmpty.style.display = "flex";
+      timeBadge.textContent = "等待照片";
+      errorBox.classList.remove("active");
+    });
+
+    ["dragenter", "dragover"].forEach(evt => {
+      dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    });
+    ["dragleave", "drop"].forEach(evt => {
+      dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.remove("dragover"); });
+    });
+    dropzone.addEventListener("drop", e => { const f = e.dataTransfer?.files?.[0]; if (f) handleFile(f); });
+    window.addEventListener("paste", e => {
+      for (const item of e.clipboardData?.items || []) {
+        if (item.type.startsWith("image/")) { handleFile(item.getAsFile()); break; }
+      }
+    });
+
+    initModel();
+  </script>
+</body>
+</html>
