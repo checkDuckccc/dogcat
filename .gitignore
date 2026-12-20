@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+
+# Datasets & Outputs
+data/
+outputs/
+*.pt
+*.pth
+*.keras
+*.h5
+*.onnx
+*.zip
+
+# Logs & Cache
+runs/
+*.log
+.cache/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
